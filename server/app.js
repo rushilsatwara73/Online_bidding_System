@@ -11,6 +11,11 @@ import {
   adminRoutes,
 } from "./routes/index.js";
 import { connectDB } from "./config/db.config.js";
+import path from "path";
+import { fileURLToPath } from "url";
+
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = path.dirname(__filename);
 
 export const app = express();
 
@@ -30,6 +35,9 @@ app.use(
 app.use(cookieParser());
 app.use(compression());
 app.use(express.json());
+
+// Serve static files from the 'uploads' directory
+app.use("/uploads", express.static(path.join(__dirname, "uploads")));
 
 // DB connection for Vercel serveless deployment
 if (process.env.VERCEL) {

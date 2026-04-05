@@ -1,4 +1,3 @@
-import getImageUrl from "../services/cloudinaryService.js";
 import Auction from "../models/auction.model.js";
 import Bid from "../models/bid.model.js";
 import BidLog from "../models/bidLog.model.js";
@@ -43,14 +42,8 @@ export const createAuction = async (req, res) => {
     let imageUrl = "";
 
     if (req.file) {
-      try {
-        imageUrl = getImageUrl(req.file);
-      } catch (error) {
-        return res.status(500).json({
-          message: "Error uploading image to Cloudinary",
-          error: error.message,
-        });
-      }
+      // Create local URL for the uploaded image
+      imageUrl = `${req.protocol}://${req.get("host")}/uploads/${req.file.filename}`;
     }
 
     const start = itemStartDate ? new Date(itemStartDate) : new Date();
@@ -70,7 +63,7 @@ export const createAuction = async (req, res) => {
       seller: req.user.id,
       status: "active",
     });
-    
+
     await newAuction.save();
 
     res.status(201).json({ message: "Auction created successfully", newAuction });
@@ -145,7 +138,7 @@ export const showAuction = async (req, res) => {
 export const auctionById = async (req, res) => {
   try {
     const { id } = req.params;
-    
+
     const auction = await Auction.findById(id)
       .populate("seller", "name")
       .populate("winner", "name");
@@ -158,7 +151,7 @@ export const auctionById = async (req, res) => {
       .populate("bidderId", "name");
 
     const isExpired = new Date(auction.endDate) < new Date();
-    
+
     // Auto-set winner if auction is expired 
     if (isExpired && !auction.winner && bids.length > 0) {
       const highestBid = bids[0];
@@ -189,7 +182,7 @@ export const placeBid = async (req, res) => {
   // Graceful fallback for local Standalone MongoDB (interview demonstration feature)
   const isReplicaSet = process.env.MONGO_URL?.includes("replicaSet") || process.env.MONGO_URL?.includes("mongodb+srv");
   let session = null;
-  
+
   if (isReplicaSet) {
     session = await mongoose.startSession();
     session.startTransaction();
@@ -203,7 +196,7 @@ export const placeBid = async (req, res) => {
     if (isNaN(bidAmount)) throw new Error("Invalid bid amount");
 
     // Lock the auction document within the transaction
-    const auction = isReplicaSet 
+    const auction = isReplicaSet
       ? await Auction.findById(auctionId).session(session)
       : await Auction.findById(auctionId);
     if (!auction) throw new Error("Auction not found");
@@ -223,11 +216,11 @@ export const placeBid = async (req, res) => {
     }
 
     // Capture highest previous bid for logging/notifications
-    const previousHighestBidQuery = Bid.findOne({ 
-      auctionId, status: "active" 
+    const previousHighestBidQuery = Bid.findOne({
+      auctionId, status: "active"
     }).sort({ amount: -1 });
-    const previousHighestBid = isReplicaSet 
-      ? await previousHighestBidQuery.session(session) 
+    const previousHighestBid = isReplicaSet
+      ? await previousHighestBidQuery.session(session)
       : await previousHighestBidQuery;
 
     // 1. Update all existing bids to 'outbid'
@@ -276,12 +269,12 @@ export const placeBid = async (req, res) => {
     // Overtime rule: Any bid in the last 5 minutes extends the auction by 5 min
     const msRemaining = new Date(auction.endDate).getTime() - Date.now();
     const FIVE_MINUTES_MS = 5 * 60 * 1000;
-    
+
     if (msRemaining > 0 && msRemaining < FIVE_MINUTES_MS) {
       auction.endDate = new Date(Date.now() + FIVE_MINUTES_MS);
       auction.extensionCount += 1;
       auction.lastExtendedAt = new Date();
-      
+
       const extensionRecord = new AuctionExtension({
         auctionId,
         triggeredBy: userId,
@@ -328,7 +321,7 @@ export const placeBid = async (req, res) => {
     }
     console.error("Bid Debug Error:", error);
     res.status(error.message.includes("must be") || error.message.includes("ended") ? 400 : 500)
-       .json({ message: error.message });
+      .json({ message: error.message });
   }
 };
 
@@ -336,7 +329,7 @@ export const dashboardData = async (req, res) => {
   try {
     const userObjectId = new mongoose.Types.ObjectId(req.user.id);
     const dateNow = new Date();
-    
+
     // Complex Faceted Aggregation Pipeline for fast parallel aggregation computation
     const stats = await Auction.aggregate([
       {
@@ -465,8 +458,8 @@ export const myBids = async (req, res) => {
       { $match: { bidderId: userId } },
       {
         $group: {
-           // Distinct auctions I bid on
-           _id: "$auctionId",
+          // Distinct auctions I bid on
+          _id: "$auctionId",
         }
       },
       {
@@ -517,7 +510,7 @@ export const myBids = async (req, res) => {
     ];
 
     const auctionsResult = await Bid.aggregate(myBidsPipeline);
-    
+
     // Aggregation for total unique auctions bid on
     const uniqueAuctionsCount = await Bid.aggregate([
       { $match: { bidderId: userId } },

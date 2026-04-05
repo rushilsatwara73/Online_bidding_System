@@ -1,17 +1,22 @@
 import multer from "multer";
-import { CloudinaryStorage } from "multer-storage-cloudinary";
-import { cloudinary } from "../services/cloudinaryService.js";
-import { env } from "../config/env.config.js";
+import path from "path";
+import fs from "fs";
 
-const isConfigured = env.cloudinary_api_key && env.cloudinary_api_key !== "your-api-key";
+// Ensure uploads directory exists
+const uploadsDir = path.join(process.cwd(), "uploads");
+if (!fs.existsSync(uploadsDir)) {
+  fs.mkdirSync(uploadsDir, { recursive: true });
+}
 
-const storage = isConfigured ? new CloudinaryStorage({
-  cloudinary: cloudinary,
-  params: {
-    folder: "uploads",
-    public_id: (req, file) => `${Date.now()}-${file.originalname}`,
+const storage = multer.diskStorage({
+  destination: function (req, file, cb) {
+    cb(null, uploadsDir);
   },
-}) : multer.memoryStorage();
+  filename: function (req, file, cb) {
+    const uniqueSuffix = Date.now() + "-" + Math.round(Math.random() * 1e9);
+    cb(null, uniqueSuffix + path.extname(file.originalname));
+  },
+});
 
 const upload = multer({ storage });
 
